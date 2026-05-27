@@ -157,7 +157,6 @@ class PARecommendationEngine:
             'recommendations': recommendations
         }
 
-
 # ============================================================================
 # TODO: Test the engine with a sample patient
 # ============================================================================
