@@ -2,19 +2,24 @@ from fastapi import FastAPI, WebSocket
 import pandas as pd
 from pydantic import BaseModel
 from typing import List
+from fastapi.middleware.cors import CORSMiddleware
 import sys
 import os
 
-# Add parent directory to path so we can import from models/
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from models.recommendation_engine import PARecommendationEngine
 
-# Create the FastAPI app
 app = FastAPI(title="PA Prediction API")
 
-# TODO: Load the recommendation engine here
-# Think: When should you load the model - once at startup or every request?
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
 engine = PARecommendationEngine(
     model_path='models/pa_model.pkl',
     features_path='models/feature_names.pkl'
@@ -46,26 +51,19 @@ class PatientRequest(BaseModel):
 def encode_single_patient(patient: PatientRequest, feature_names: List[str]) -> pd.DataFrame:
     """Encode patient data into feature vector"""
 
-    # Convert PatientRequest to dict
     patient_dict = patient.dict()
-
-    # Start with an empty feature vector
     encoded = pd.Series(0, index=feature_names, dtype=float)
-    
-    # Add numeric features directly
+
     numeric_cols = ['age', 'procedure_cost', 'symptom_duration_weeks', 'severity_score',
                     'weeks_of_conservative_treatment', 'clinical_notes_length',
                     'documentation_completeness_score']
     for col in numeric_cols:
         if col in patient_dict:
             encoded[col] = patient_dict[col]
-    
-    # Manually set categorical dummy variables
-    # Gender
+
     if patient_dict.get('gender') == 'M':
         encoded['gender_M'] = 1
     
-    # Insurance type
     insurance_map = {
         'Medicaid': 'insurance_type_Medicaid',
         'Medicare': 'insurance_type_Medicare',
@@ -75,7 +73,6 @@ def encode_single_patient(patient: PatientRequest, feature_names: List[str]) -> 
     if ins_type in insurance_map:
         encoded[insurance_map[ins_type]] = 1
     
-    # Insurance company
     company_map = {
         'Blue Cross': 'insurance_company_Blue Cross',
         'Cigna': 'insurance_company_Cigna',
@@ -86,7 +83,6 @@ def encode_single_patient(patient: PatientRequest, feature_names: List[str]) -> 
     if company in company_map:
         encoded[company_map[company]] = 1
     
-    # Diagnosis code
     dx_map = {
         'I10': 'primary_diagnosis_code_I10',
         'M17.11': 'primary_diagnosis_code_M17.11',
@@ -97,7 +93,6 @@ def encode_single_patient(patient: PatientRequest, feature_names: List[str]) -> 
     if dx in dx_map:
         encoded[dx_map[dx]] = 1
     
-    # Procedure code
     proc_map = {
         70553: 'procedure_code_70553',
         72148: 'procedure_code_72148',
@@ -108,7 +103,6 @@ def encode_single_patient(patient: PatientRequest, feature_names: List[str]) -> 
     if proc in proc_map:
         encoded[proc_map[proc]] = 1
     
-    # Provider specialty
     spec_map = {
         'Internal Medicine': 'provider_specialty_Internal Medicine',
         'Neurology': 'provider_specialty_Neurology',
@@ -119,7 +113,6 @@ def encode_single_patient(patient: PatientRequest, feature_names: List[str]) -> 
     if spec in spec_map:
         encoded[spec_map[spec]] = 1
     
-    # Boolean features
     if patient_dict.get('prior_conservative_treatment') == True:
         encoded['prior_conservative_treatment_True'] = 1
     if patient_dict.get('prior_imaging') == True:
@@ -146,12 +139,10 @@ def predict_pa_outcome(patient: PatientRequest):
     return result
 
 @app.get("/health")
-# check if backend is running
 def health():
     return {"status": "ok", "model_loaded": True}
 
 @app.get("/valid-values")
-# return valid options for frontend
 def valid_values():
     return {
         "insurance_types": ["HMO", "PPO", "Medicare", "Medicaid"],
@@ -163,7 +154,6 @@ def valid_values():
     }
 
 @app.websocket("/predict-stream")
-# stream predictions as doctor starts typing in each field
 async def predict_stream(websocket: WebSocket):
     await websocket.accept()
 
@@ -171,7 +161,6 @@ async def predict_stream(websocket: WebSocket):
         while True:
             data = await websocket.receive_json()
 
-            # Create defaults for all fields
             defaults = {
                 "age": 0,
                 "gender": "M",
@@ -193,7 +182,6 @@ async def predict_stream(websocket: WebSocket):
                 "provider_in_network": True
             }
 
-            # Merge incoming data with defaults
             merged_data = {**defaults, **data}
             patient_request = PatientRequest(**merged_data)
 
@@ -205,10 +193,6 @@ async def predict_stream(websocket: WebSocket):
 
     finally:
         await websocket.close()
-
-
-
-
 
 
 
