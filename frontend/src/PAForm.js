@@ -6,24 +6,24 @@ const WS_BASE_URL = process.env.REACT_APP_WS_URL || 'ws://localhost:8000';
 
 export default function PAForm() {
   const [formData, setFormData] = useState({
-    age: 45,
-    gender: 'M',
-    insurance_type: 'PPO',
-    insurance_company: 'Blue Cross',
-    primary_diagnosis_code: 'M54.5',
-    procedure_code: 72148,
-    procedure_cost: 2500,
-    symptom_duration_weeks: 4,
-    severity_score: 5,
+    age: '',
+    gender: '',
+    insurance_type: '',
+    insurance_company: '',
+    primary_diagnosis_code: '',
+    procedure_code: '',
+    procedure_cost: '',
+    symptom_duration_weeks: '',
+    severity_score: '',
     prior_conservative_treatment: false,
-    weeks_of_conservative_treatment: 0,
+    weeks_of_conservative_treatment: '',
     prior_imaging: false,
-    clinical_notes_length: 100,
+    clinical_notes_length: '',
     has_objective_findings: false,
     has_red_flags: false,
-    documentation_completeness_score: 0.5,
-    provider_specialty: 'Primary Care',
-    provider_in_network: true,
+    documentation_completeness_score: '',
+    provider_specialty: '',
+    provider_in_network: false,
   });
 
   const [prediction, setPrediction] = useState(null);
@@ -39,6 +39,9 @@ export default function PAForm() {
   }, []);
 
   useEffect(() => {
+    let reconnectTimer = null;
+    let unmounted = false;
+
     const connectWebSocket = () => {
       wsRef.current = new WebSocket(`${WS_BASE_URL}/predict-stream`);
 
@@ -68,12 +71,19 @@ export default function PAForm() {
 
       wsRef.current.onclose = () => {
         console.log('WebSocket closed');
+        if (!unmounted) {
+          reconnectTimer = setTimeout(connectWebSocket, 2000);
+        }
       };
     };
 
     connectWebSocket();
 
     return () => {
+      unmounted = true;
+      if (reconnectTimer) {
+        clearTimeout(reconnectTimer);
+      }
       if (wsRef.current) {
         wsRef.current.close();
       }
@@ -91,7 +101,10 @@ export default function PAForm() {
     setFormData(newFormData);
 
     if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
-      wsRef.current.send(JSON.stringify(newFormData));
+      const payload = Object.fromEntries(
+        Object.entries(newFormData).filter(([, v]) => v !== '')
+      );
+      wsRef.current.send(JSON.stringify(payload));
     }
   };
 
@@ -112,6 +125,7 @@ export default function PAForm() {
           <div className="form-group">
             <label>Gender</label>
             <select name="gender" value={formData.gender} onChange={handleChange}>
+              <option value="" disabled>Select...</option>
               {validValues.genders.map(g => <option key={g} value={g}>{g}</option>)}
             </select>
           </div>
@@ -119,6 +133,7 @@ export default function PAForm() {
           <div className="form-group">
             <label>Insurance Type</label>
             <select name="insurance_type" value={formData.insurance_type} onChange={handleChange}>
+              <option value="" disabled>Select...</option>
               {validValues.insurance_types.map(t => <option key={t} value={t}>{t}</option>)}
             </select>
           </div>
@@ -126,6 +141,7 @@ export default function PAForm() {
           <div className="form-group">
             <label>Insurance Company</label>
             <select name="insurance_company" value={formData.insurance_company} onChange={handleChange}>
+              <option value="" disabled>Select...</option>
               {validValues.insurance_companies.map(c => <option key={c} value={c}>{c}</option>)}
             </select>
           </div>
@@ -133,6 +149,7 @@ export default function PAForm() {
           <div className="form-group">
             <label>Primary Diagnosis Code</label>
             <select name="primary_diagnosis_code" value={formData.primary_diagnosis_code} onChange={handleChange}>
+              <option value="" disabled>Select...</option>
               {validValues.primary_diagnosis_codes.map(d => <option key={d} value={d}>{d}</option>)}
             </select>
           </div>
@@ -140,6 +157,7 @@ export default function PAForm() {
           <div className="form-group">
             <label>Procedure Code</label>
             <select name="procedure_code" value={formData.procedure_code} onChange={handleChange}>
+              <option value="" disabled>Select...</option>
               {validValues.procedure_codes.map(p => <option key={p} value={p}>{p}</option>)}
             </select>
           </div>
@@ -159,7 +177,7 @@ export default function PAForm() {
             <input type="number" name="severity_score" min="1" max="10" value={formData.severity_score} onChange={handleChange} />
           </div>
 
-          <div className="form-group">
+          <div className="form-group checkbox-group">
             <label>
               <input type="checkbox" name="prior_conservative_treatment" checked={formData.prior_conservative_treatment} onChange={handleChange} />
               Prior Conservative Treatment
@@ -171,7 +189,7 @@ export default function PAForm() {
             <input type="number" name="weeks_of_conservative_treatment" value={formData.weeks_of_conservative_treatment} onChange={handleChange} />
           </div>
 
-          <div className="form-group">
+          <div className="form-group checkbox-group">
             <label>
               <input type="checkbox" name="prior_imaging" checked={formData.prior_imaging} onChange={handleChange} />
               Prior Imaging
@@ -183,14 +201,14 @@ export default function PAForm() {
             <input type="number" name="clinical_notes_length" value={formData.clinical_notes_length} onChange={handleChange} />
           </div>
 
-          <div className="form-group">
+          <div className="form-group checkbox-group">
             <label>
               <input type="checkbox" name="has_objective_findings" checked={formData.has_objective_findings} onChange={handleChange} />
               Has Objective Findings
             </label>
           </div>
 
-          <div className="form-group">
+          <div className="form-group checkbox-group">
             <label>
               <input type="checkbox" name="has_red_flags" checked={formData.has_red_flags} onChange={handleChange} />
               Has Red Flags
@@ -205,11 +223,12 @@ export default function PAForm() {
           <div className="form-group">
             <label>Provider Specialty</label>
             <select name="provider_specialty" value={formData.provider_specialty} onChange={handleChange}>
+              <option value="" disabled>Select...</option>
               {validValues.provider_specialties.map(s => <option key={s} value={s}>{s}</option>)}
             </select>
           </div>
 
-          <div className="form-group">
+          <div className="form-group checkbox-group">
             <label>
               <input type="checkbox" name="provider_in_network" checked={formData.provider_in_network} onChange={handleChange} />
               Provider In Network
@@ -250,7 +269,7 @@ export default function PAForm() {
             )}
           </>
         ) : (
-          <div className="prediction-section">Loading predictions...</div>
+          <div className="prediction-placeholder">Fill in the form to see a live prediction</div>
         )}
       </div>
     </div>

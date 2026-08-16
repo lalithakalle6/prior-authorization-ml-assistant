@@ -1,4 +1,4 @@
-from fastapi import FastAPI, WebSocket
+from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 import pandas as pd
 from pydantic import BaseModel
 from typing import List
@@ -157,42 +157,41 @@ def valid_values():
 async def predict_stream(websocket: WebSocket):
     await websocket.accept()
 
+    defaults = {
+        "age": 0,
+        "gender": "M",
+        "insurance_type": "PPO",
+        "insurance_company": "Blue Cross",
+        "primary_diagnosis_code": "I10",
+        "procedure_code": 72148,
+        "procedure_cost": 0.0,
+        "symptom_duration_weeks": 0,
+        "severity_score": 5,
+        "prior_conservative_treatment": False,
+        "weeks_of_conservative_treatment": 0,
+        "prior_imaging": False,
+        "clinical_notes_length": 0,
+        "has_objective_findings": False,
+        "has_red_flags": False,
+        "documentation_completeness_score": 0.0,
+        "provider_specialty": "Primary Care",
+        "provider_in_network": True
+    }
+
     try:
         while True:
             data = await websocket.receive_json()
 
-            defaults = {
-                "age": 0,
-                "gender": "M",
-                "insurance_type": "PPO",
-                "insurance_company": "Blue Cross",
-                "primary_diagnosis_code": "I10",
-                "procedure_code": 72148,
-                "procedure_cost": 0.0,
-                "symptom_duration_weeks": 0,
-                "severity_score": 5,
-                "prior_conservative_treatment": False,
-                "weeks_of_conservative_treatment": 0,
-                "prior_imaging": False,
-                "clinical_notes_length": 0,
-                "has_objective_findings": False,
-                "has_red_flags": False,
-                "documentation_completeness_score": 0.0,
-                "provider_specialty": "Primary Care",
-                "provider_in_network": True
-            }
+            try:
+                merged_data = {**defaults, **data}
+                patient_request = PatientRequest(**merged_data)
+                result = predict_pa_outcome(patient_request)
+                await websocket.send_json(result)
+            except Exception as e:
+                await websocket.send_json({"error": str(e)})
 
-            merged_data = {**defaults, **data}
-            patient_request = PatientRequest(**merged_data)
-
-            result = predict_pa_outcome(patient_request)
-            await websocket.send_json(result)
-
-    except Exception as e:
-        await websocket.send_json({"error": str(e)})
-
-    finally:
-        await websocket.close()
+    except WebSocketDisconnect:
+        pass
 
 
 
